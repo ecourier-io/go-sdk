@@ -1,0 +1,41 @@
+name: Release checks
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      matrix:
+        go: ['1.26.x', '1.27.x']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: |
+            internal/checks/go.sum
+            internal/devtools/go.sum
+      - run: ./check.sh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+
+  index:
+    name: Request Go module indexing
+    needs: check
+    if: github.repository == 'ecourier-io/go-sdk' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Fetch the released version through the public Go proxy
+        env:
+          GOPROXY: https://proxy.golang.org
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: go list -m "github.com/ecourier-io/go-sdk@${RELEASE_TAG}"
