@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/ecourier-io/go-sdk"
 )
@@ -115,6 +116,16 @@ func input[T any](v invocation, name string) T {
 	return value
 }
 
+func (v invocation) sendOptions(target any) {
+	fields := object{}
+	for _, key := range []string{"idempotencyKey", "idempotencyKeyTtl"} {
+		if value, ok := v.args[key]; ok {
+			fields[key] = value
+		}
+	}
+	v.assignFields(reflect.ValueOf(target).Elem(), fields, "call.args")
+}
+
 func (v invocation) options(target any) {
 	v.assign(reflect.ValueOf(target).Elem(), v.args, "call.args")
 }
@@ -132,6 +143,8 @@ func assignNullable[T any](v invocation, dest *sdk.NullOr[T], value any, path st
 func (v invocation) assignStruct(dest reflect.Value, value any, path string) {
 	// Use the public constructors for each nullable request type.
 	switch target := dest.Addr().Interface().(type) {
+	case *time.Time:
+		*target = checked(time.Parse(time.RFC3339Nano, str(value)))
 	case *sdk.NullOr[string]:
 		assignNullable(v, target, value, path)
 	case *sdk.NullOr[int]:
@@ -211,9 +224,11 @@ func (v invocation) document(op string) outcomeValue {
 		}
 		return result(r.Find(v.ctx, id))
 	case "send-json":
-		keys(v.args, "call.args", "document channel")
+		keys(v.args, "call.args", "document channel idempotencyKey idempotencyKeyTtl")
+		var options sdk.DocumentsSendJSONOptions
+		v.sendOptions(&options)
 		return result(r.SendJSON(v.ctx, sdk.Channel(str(v.args["channel"])),
-			input[sdk.InvoiceDocumentData](v, "document")))
+			input[sdk.InvoiceDocumentData](v, "document"), &options))
 	case "send-xml":
 		return v.sendXML()
 	default:
@@ -223,10 +238,13 @@ func (v invocation) document(op string) outcomeValue {
 
 func (v invocation) sendXML() outcomeValue {
 	args := v.args
-	keys(args, "call.args", "xml channel senderScheme senderId recipientScheme recipientId")
+	keys(args, "call.args", "xml channel senderScheme senderId recipientScheme recipientId "+
+		"idempotencyKey idempotencyKeyTtl")
+	var options sdk.DocumentsSendXMLOptions
+	v.sendOptions(&options)
 	return result(v.client.Documents.SendXML(v.ctx, input[[]byte](v, "xml"), sdk.Channel(str(args["channel"])),
 		sdk.IdentifierScheme(str(args["senderScheme"])), str(args["senderId"]),
-		sdk.IdentifierScheme(str(args["recipientScheme"])), str(args["recipientId"])))
+		sdk.IdentifierScheme(str(args["recipientScheme"])), str(args["recipientId"]), &options))
 }
 
 func (v invocation) documentContent(op, id string) outcomeValue {

@@ -47,7 +47,7 @@ func TestOpenEnums(t *testing.T) {
 func TestNilArguments(t *testing.T) {
 	var requests atomic.Int32
 	c := localClient(t, func(w http.ResponseWriter, _ *http.Request) { requests.Add(1); w.WriteHeader(204) }, 0)
-	_, err := c.Documents.SendXML(t.Context(), nil, "n", "s", "a", "s", "b")
+	_, err := c.Documents.SendXML(t.Context(), nil, "n", "s", "a", "s", "b", nil)
 	if !errors.Is(err, sdk.ErrInvalidArgument) {
 		t.Fatal(err)
 	}
@@ -85,12 +85,14 @@ func TestXMLRoutingArgumentNames(t *testing.T) {
 		t.Error("invalid header reached the server")
 		w.WriteHeader(204)
 	}, 0)
-	for index, name := range []string{"channel", "senderScheme", "senderID", "recipientScheme", "recipientID"} {
+	for index, name := range []string{"channel", "senderScheme", "senderID", "recipientScheme", "recipientID",
+		"idempotencyKey"} {
 		t.Run(name, func(t *testing.T) {
-			values := []string{"Peppol", "GLN", "sender", "GLN", "recipient"}
+			values := []string{"Peppol", "GLN", "sender", "GLN", "recipient", "key"}
 			values[index] = "private\n"
 			_, err := client.Documents.SendXML(t.Context(), []byte("xml"), sdk.Channel(values[0]),
-				sdk.IdentifierScheme(values[1]), values[2], sdk.IdentifierScheme(values[3]), values[4])
+				sdk.IdentifierScheme(values[1]), values[2], sdk.IdentifierScheme(values[3]), values[4],
+				&sdk.DocumentsSendXMLOptions{IdempotencyKey: &values[5]})
 			if !errors.Is(err, sdk.ErrInvalidArgument) || !strings.HasSuffix(err.Error(), ": "+name) ||
 				strings.Contains(err.Error(), "private") {
 				t.Fatal(err)
@@ -268,7 +270,7 @@ func TestNestedArgumentPath(t *testing.T) {
 		w.WriteHeader(204)
 	}, 0)
 	doc := sdk.InvoiceDocumentData{Lines: []sdk.InvoiceLineData{{Quantity: sdk.Value("private\xff")}}}
-	_, err := c.Documents.SendJSON(t.Context(), "n", doc)
+	_, err := c.Documents.SendJSON(t.Context(), "n", doc, nil)
 	if !errors.Is(err, sdk.ErrInvalidArgument) || !strings.Contains(err.Error(), "document.Lines[0].Quantity") {
 		t.Fatal(err)
 	}

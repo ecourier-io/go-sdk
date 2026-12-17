@@ -18,7 +18,7 @@ import (
 	"github.com/ecourier-io/go-sdk/internal/clientconfig"
 )
 
-const sdkVersion = "0.1.0"
+const sdkVersion = "0.0.0"
 const defaultURL = "https://api.ecourier.io/v1"
 
 type transport struct {

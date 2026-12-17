@@ -145,16 +145,30 @@ func registryResponse(ctx context.Context, client *ecourier.Client, number strin
 
 ### Documents
 
+Filter the list by `Type`, `UblID` or `UblUUID`. Each accepts multiple values.
+Spaces, commas and leading zeroes are part of an identifier. Each list item exposes
+`Ubl.ID` and `Ubl.UUID` when available. The creation window includes `CreatedFrom`
+and excludes `CreatedTo`. Use `time.Time` values for both bounds.
+The SDK converts the bounds to UTC. The API accepts up to six fractional digits.
+
+Pass a pointer to `DocumentsSendJSONOptions` or `DocumentsSendXMLOptions` as the last argument, or `nil` to omit both headers.
+For JSON and XML sends, set `IdempotencyKey` to identify one submission.
+If the outcome is uncertain, repeat the same request with the same key in the same team
+and mode before expiry to get the original document ID. A different request with that
+key returns HTTP 422 (`Api.IdempotencyConflict`). Quote keys containing commas.
+The default lifetime is 24 hours. Set `IdempotencyKeyTtl` in seconds (86400 to 2592000).
+The SDK does not retry automatically. A send without a key or after expiry can create a duplicate.
+
 Send a structured invoice or credit note with decimal amounts and quantities written as strings. Give dates as `YYYY-MM-DD`. The API validates the document. For XML submissions the SDK sends the supplied bytes unchanged.
 
 ```go
 func submitInvoice(ctx context.Context, client *ecourier.Client, invoice ecourier.InvoiceDocumentData) (ecourier.SendDocumentData, error) {
-    return client.Documents.SendJSON(ctx, ecourier.ChannelPeppol, invoice)
+    return client.Documents.SendJSON(ctx, ecourier.ChannelPeppol, invoice, nil)
 }
 
 func submitXML(ctx context.Context, client *ecourier.Client, xml []byte, sender, recipient string) (ecourier.SendDocumentData, error) {
     return client.Documents.SendXML(ctx, xml, ecourier.ChannelPeppol,
-        ecourier.IdentifierSchemeDKCVR, sender, ecourier.IdentifierSchemeGLN, recipient)
+        ecourier.IdentifierSchemeDKCVR, sender, ecourier.IdentifierSchemeGLN, recipient, nil)
 }
 
 func incoming(ctx context.Context, client *ecourier.Client) (ecourier.Page[ecourier.DocumentListItemData], error) {

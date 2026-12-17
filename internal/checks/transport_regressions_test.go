@@ -139,8 +139,8 @@ func TestMalformedLocationRetainsRedirectResponse(t *testing.T) {
 }
 
 func TestEscapedTimestampInResponse(t *testing.T) {
-	const item = `{"id":"id","status":"sent","channel":"net","direction":"send","type":"invoice","web_url":"url",` +
-		`"created_at":"2026-01-02\u005403:04:05.123456789Z"}`
+	const item = `{"id":"id","status":"sent","channel":"net","direction":"send","type":"invoice",` +
+		`"ubl":{"id":null,"uuid":null},"web_url":"url","created_at":"2026-01-02\u005403:04:05.123456789Z"}`
 	client := localClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, `{"data":[`+item+`],"meta":{"last_page":1,"current_page":1,"per_page":25,"total":1}}`)
 	}, 0)

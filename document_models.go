@@ -42,6 +42,14 @@ type DocumentData struct {
 	Attempts []DocumentAttemptData `json:"attempts"`
 }
 
+// DocumentListUblData holds identifiers extracted from a listed document.
+type DocumentListUblData struct {
+	// ID is the business document number, if present.
+	ID *string `json:"id"`
+	// UUID is the business document UUID, if present.
+	UUID *string `json:"uuid"`
+}
+
 // DocumentListItemData summarizes a document in list results.
 type DocumentListItemData struct {
 	// ID identifies the document.
@@ -58,6 +66,8 @@ type DocumentListItemData struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Company identifies the associated company when available.
 	Company *DocumentCompanyData `json:"company"`
+	// Ubl holds the identifiers in the business document.
+	Ubl DocumentListUblData `json:"ubl"`
 	// WebURL opens the document in the portal.
 	WebURL string `json:"web_url"`
 }

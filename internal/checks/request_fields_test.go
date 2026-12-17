@@ -75,7 +75,7 @@ func sendAllFields(v invocation, op string) error {
 		_, err := v.client.Participants.Update(v.ctx, "p", input[sdk.UpdateParticipantData](v, "data"))
 		return err
 	default:
-		_, err := v.client.Documents.SendJSON(v.ctx, "Peppol", input[sdk.InvoiceDocumentData](v, "document"))
+		_, err := v.client.Documents.SendJSON(v.ctx, "Peppol", input[sdk.InvoiceDocumentData](v, "document"), nil)
 		return err
 	}
 }
