@@ -80,6 +80,36 @@ func TestAPIKeyWhitespace(t *testing.T) {
 	}
 }
 
+func TestIdempotencyKeyWhitespace(t *testing.T) {
+	const quoted = "\" job,7 \""
+	c := localClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Idempotency-Key"); got != quoted {
+			t.Errorf("unexpected idempotency key %q", got)
+		}
+		fmt.Fprint(w, "{\"id\":\"sent\"}")
+	}, 0)
+	sendJSON := func(key string) error {
+		_, err := c.Documents.SendJSON(t.Context(), "Peppol", sdk.InvoiceDocumentData{},
+			&sdk.DocumentsSendJSONOptions{IdempotencyKey: &key})
+		return err
+	}
+	sendXML := func(key string) error {
+		_, err := c.Documents.SendXML(t.Context(), []byte("xml"), "Peppol", "GLN", "1", "GLN", "2",
+			&sdk.DocumentsSendXMLOptions{IdempotencyKey: &key})
+		return err
+	}
+	for _, send := range []func(string) error{sendJSON, sendXML} {
+		for _, key := range []string{" job", "job ", "\tjob", "job\t"} {
+			if err := send(key); !errors.Is(err, sdk.ErrInvalidArgument) {
+				t.Fatalf("expected invalid argument for %q, got %v", key, err)
+			}
+		}
+		if err := send(quoted); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestXMLRoutingArgumentNames(t *testing.T) {
 	client := localClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("invalid header reached the server")

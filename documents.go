@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -87,7 +88,7 @@ type DocumentsSendXMLOptions struct {
 
 func submissionHeaders(headers map[string]string, key *string, ttl *int) error {
 	if key != nil {
-		if !headerValue(*key) {
+		if strings.Trim(*key, " \t") != *key || !headerValue(*key) {
 			return invalid("idempotencyKey")
 		}
 		headers["Idempotency-Key"] = *key
