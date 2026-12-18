@@ -232,6 +232,16 @@ type DocumentType string
 const (
 	// DocumentTypeApplicationResponse identifies ApplicationResponse.
 	DocumentTypeApplicationResponse DocumentType = "ApplicationResponse"
+	// DocumentTypeCatalogue identifies Catalogue.
+	DocumentTypeCatalogue DocumentType = "Catalogue"
+	// DocumentTypeCatalogueDeletion identifies CatalogueDeletion.
+	DocumentTypeCatalogueDeletion DocumentType = "CatalogueDeletion"
+	// DocumentTypeCatalogueItemSpecificationUpdate identifies CatalogueItemSpecificationUpdate.
+	DocumentTypeCatalogueItemSpecificationUpdate DocumentType = "CatalogueItemSpecificationUpdate"
+	// DocumentTypeCataloguePricingUpdate identifies CataloguePricingUpdate.
+	DocumentTypeCataloguePricingUpdate DocumentType = "CataloguePricingUpdate"
+	// DocumentTypeCatalogueRequest identifies CatalogueRequest.
+	DocumentTypeCatalogueRequest DocumentType = "CatalogueRequest"
 	// DocumentTypeCreditNote identifies CreditNote.
 	DocumentTypeCreditNote DocumentType = "CreditNote"
 	// DocumentTypeInvoice identifies Invoice.
@@ -248,6 +258,10 @@ const (
 	DocumentTypeOrderResponseSimple DocumentType = "OrderResponseSimple"
 	// DocumentTypeReminder identifies Reminder.
 	DocumentTypeReminder DocumentType = "Reminder"
+	// DocumentTypeStatement identifies Statement.
+	DocumentTypeStatement DocumentType = "Statement"
+	// DocumentTypeUtilityStatement identifies UtilityStatement.
+	DocumentTypeUtilityStatement DocumentType = "UtilityStatement"
 	// DocumentTypeOther identifies Other.
 	DocumentTypeOther DocumentType = "Other"
 )

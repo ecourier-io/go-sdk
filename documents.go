@@ -6,6 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // DocumentsResource submits documents and reads their delivery state and content.
@@ -23,6 +26,16 @@ type DocumentsListOptions struct {
 	Direction []Direction
 	// PerPage selects the number of items from 1 to 100. The default is 25.
 	PerPage *int
+	// Type selects business document types.
+	Type []DocumentType
+	// UblID matches exact business document numbers.
+	UblID []string
+	// UblUUID matches exact business document UUIDs.
+	UblUUID []string
+	// CreatedFrom is the inclusive creation time bound.
+	CreatedFrom *time.Time
+	// CreatedTo is the exclusive creation time bound.
+	CreatedTo *time.Time
 }
 
 // List returns a paginator for documents matching options. Requests begin on iteration or Page.
@@ -35,6 +48,15 @@ func (r DocumentsResource) List(ctx context.Context, options *DocumentsListOptio
 	filter(q, "channel", options.Channel)
 	filter(q, "company_id", options.CompanyID)
 	filter(q, "direction", options.Direction)
+	filter(q, "type", options.Type)
+	filter(q, "ubl_id", options.UblID)
+	filter(q, "ubl_uuid", options.UblUUID)
+	if options.CreatedFrom != nil {
+		q.Set("filter[created_from]", options.CreatedFrom.UTC().Format(time.RFC3339Nano))
+	}
+	if options.CreatedTo != nil {
+		q.Set("filter[created_to]", options.CreatedTo.UTC().Format(time.RFC3339Nano))
+	}
 	return list[DocumentListItemData](ctx, r.transport, "/documents", q)
 }
 
@@ -48,9 +70,44 @@ func (r DocumentsResource) Get(ctx context.Context, document string) (*http.Resp
 	return rawResponse(r.retrieve(ctx, document, "", nil, true))
 }
 
+// DocumentsSendJSONOptions controls replay of a JSON submission.
+type DocumentsSendJSONOptions struct {
+	// IdempotencyKey identifies repeated attempts at the same submission.
+	IdempotencyKey *string
+	// IdempotencyKeyTtl is the lifetime of the key in seconds.
+	IdempotencyKeyTtl *int
+}
+
+// DocumentsSendXMLOptions controls replay of an XML submission.
+type DocumentsSendXMLOptions struct {
+	// IdempotencyKey identifies repeated attempts at the same submission.
+	IdempotencyKey *string
+	// IdempotencyKeyTtl is the lifetime of the key in seconds.
+	IdempotencyKeyTtl *int
+}
+
+func submissionHeaders(headers map[string]string, key *string, ttl *int) error {
+	if key != nil {
+		if strings.Trim(*key, " \t") != *key || !headerValue(*key) {
+			return invalid("idempotencyKey")
+		}
+		headers["Idempotency-Key"] = *key
+	}
+	if ttl != nil {
+		headers["Idempotency-Key-TTL"] = strconv.Itoa(*ttl)
+	}
+	return nil
+}
+
 // SendJSON submits document to channel as an invoice or credit note and returns its tracking identifier.
 func (r DocumentsResource) SendJSON(ctx context.Context, channel Channel,
-	document InvoiceDocumentData) (SendDocumentData, error) {
+	document InvoiceDocumentData, options *DocumentsSendJSONOptions) (SendDocumentData, error) {
+	headers := make(map[string]string)
+	if options != nil {
+		if err := submissionHeaders(headers, options.IdempotencyKey, options.IdempotencyKeyTtl); err != nil {
+			return SendDocumentData{}, err
+		}
+	}
 	body, err := modelJSON(document, "document")
 	if err != nil {
 		return SendDocumentData{}, err
@@ -64,17 +121,23 @@ func (r DocumentsResource) SendJSON(ctx context.Context, channel Channel,
 		return SendDocumentData{}, err
 	}
 	return readModel[SendDocumentData](r.transport.send(ctx, "POST", "/documents/json",
-		requestOptions{body: payload, contentType: "application/json"}, false))
+		requestOptions{body: payload, headers: headers, contentType: "application/json"}, false))
 }
 
 // SendXML sends xml unchanged via channel, using the sender and recipient schemes and identifiers.
 // It returns the identifier of the submitted document.
 func (r DocumentsResource) SendXML(ctx context.Context, xml []byte, channel Channel, senderScheme IdentifierScheme,
-	senderID string, recipientScheme IdentifierScheme, recipientID string) (SendDocumentData, error) {
+	senderID string, recipientScheme IdentifierScheme, recipientID string,
+	options *DocumentsSendXMLOptions) (SendDocumentData, error) {
 	if xml == nil {
 		return SendDocumentData{}, invalid("xml")
 	}
 	headers := map[string]string{"Content-Type": "application/xml"}
+	if options != nil {
+		if err := submissionHeaders(headers, options.IdempotencyKey, options.IdempotencyKeyTtl); err != nil {
+			return SendDocumentData{}, err
+		}
+	}
 	for _, field := range []struct{ argument, header, value string }{
 		{"channel", "Ecourier-Channel", string(channel)},
 		{"senderScheme", "Ecourier-Sender-Scheme", string(senderScheme)},
