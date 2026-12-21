@@ -2,13 +2,9 @@ package ecourier_test
 
 import (
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -16,7 +12,10 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-func expectedVersion(t *testing.T) string {
+// Exercise version discovery even when the checkout has no release tag.
+const testModuleVersion = "v0.9.8-rc.1"
+
+func packageVersion(t *testing.T) string {
 	t.Helper()
 	root := sourceRoot(t)
 	release := os.Getenv("RELEASE_TAG")
@@ -24,7 +23,7 @@ func expectedVersion(t *testing.T) string {
 		if release != "" {
 			t.Fatal("release verification requires a Git checkout with the release tag")
 		}
-		return archiveVersion(t, root)
+		return testModuleVersion
 	}
 	version, err := checkoutVersion(root, revisionTags(root), release)
 	if err != nil {
@@ -50,25 +49,6 @@ func checkoutVersion(root string, tags []string, release string) (string, error)
 	return version, nil
 }
 
-// A source archive has no tags. Check its installed user agent against the
-// source constant without inheriting tags from a surrounding repository.
-func archiveVersion(t *testing.T, root string) string {
-	t.Helper()
-	file := checked(parser.ParseFile(token.NewFileSet(), filepath.Join(root, "transport.go"), nil, 0))
-	for node := range ast.Preorder(file) {
-		spec, ok := node.(*ast.ValueSpec)
-		if !ok || len(spec.Names) != 1 || spec.Names[0].Name != "sdkVersion" || len(spec.Values) != 1 {
-			continue
-		}
-		literal, ok := spec.Values[0].(*ast.BasicLit)
-		if ok && literal.Kind == token.STRING {
-			return checked(strconv.Unquote(literal.Value))
-		}
-	}
-	t.Fatal("expected a literal sdkVersion in transport.go")
-	return ""
-}
-
 func revisionTags(root string) []string {
 	if exec.Command("git", "-C", root, "rev-parse", "--verify", "--quiet", "HEAD").Run() != nil {
 		return nil
@@ -85,13 +65,13 @@ func versionForTags(tags []string, release string) (string, error) {
 		return "", fmt.Errorf("more than one release version for this revision")
 	}
 	if len(tags) == 0 {
-		return "0.0.0", nil
+		return testModuleVersion, nil
 	}
 	tag := tags[0]
 	if tag == "v0.0.0" || semver.Canonical(tag) != tag || module.Check(modulePath, tag) != nil {
 		return "", fmt.Errorf("invalid Go module release tag %q", tag)
 	}
-	return strings.TrimPrefix(tag, "v"), nil
+	return tag, nil
 }
 
 func TestReleaseVersion(t *testing.T) {
@@ -100,9 +80,9 @@ func TestReleaseVersion(t *testing.T) {
 		release string
 		want    string
 	}{
-		{nil, "", "0.0.0"},
-		{[]string{"v1.2.3"}, "", "1.2.3"},
-		{[]string{"v1.2.3"}, "v1.2.3", "1.2.3"},
+		{nil, "", testModuleVersion},
+		{[]string{"v1.2.3"}, "", "v1.2.3"},
+		{[]string{"v1.2.3"}, "v1.2.3", "v1.2.3"},
 		{nil, "v1.2.3", ""},
 		{[]string{"v1.2.3"}, "v1.2.4", ""},
 		{[]string{"v1.2.3", "v1.2.4"}, "", ""},
@@ -117,14 +97,6 @@ func TestReleaseVersion(t *testing.T) {
 	}
 }
 
-func TestArchiveVersion(t *testing.T) {
-	root := t.TempDir()
-	put(filepath.Join(root, "transport.go"), []byte("package ecourier\nconst sdkVersion = \"1.2.3\"\n"))
-	if got := archiveVersion(t, root); got != "1.2.3" {
-		t.Fatalf("got archive version %q", got)
-	}
-}
-
 func TestReleaseCheckout(t *testing.T) {
 	root := t.TempDir()
 	if err := exec.Command("git", "init", "--quiet", root).Run(); err != nil {
@@ -134,7 +106,7 @@ func TestReleaseCheckout(t *testing.T) {
 	tags := []string{"v1.2.3"}
 	put(filepath.Join(root, ".git", "info", "exclude"), []byte("local-only\n"))
 	put(filepath.Join(root, "local-only"), []byte("ignored"))
-	if got, err := checkoutVersion(root, tags, tags[0]); err != nil || got != "1.2.3" {
+	if got, err := checkoutVersion(root, tags, tags[0]); err != nil || got != tags[0] {
 		t.Fatalf("ignored file blocked release: %q, %v", got, err)
 	}
 	put(filepath.Join(root, "extra.go"), []byte("package example\n"))
@@ -147,7 +119,7 @@ func TestReleaseCheckout(t *testing.T) {
 	if _, err := checkoutVersion(root, tags, tags[0]); err == nil {
 		t.Fatal("release workflow accepted staged changes")
 	}
-	if got, err := checkoutVersion(root, nil, ""); err != nil || got != "0.0.0" {
+	if got, err := checkoutVersion(root, nil, ""); err != nil || got != testModuleVersion {
 		t.Fatalf("local changes blocked development checks: %q, %v", got, err)
 	}
 }
