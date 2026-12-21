@@ -12,14 +12,40 @@ import (
 	"net/netip"
 	"net/url"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
 	"github.com/ecourier-io/go-sdk/internal/clientconfig"
 )
 
-const sdkVersion = "0.0.0"
 const defaultURL = "https://api.ecourier.io/v1"
+
+var sdkVersion = installedVersion()
+
+func installedVersion() string {
+	const modulePath = "github.com/ecourier-io/go-sdk"
+	const development = "0.0.0"
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return development
+	}
+	for _, dependency := range info.Deps {
+		if dependency.Path != modulePath {
+			continue
+		}
+		// With a replace directive the requested version can differ from the code in use.
+		if dependency.Replace != nil {
+			dependency = dependency.Replace
+		}
+		version, tagged := strings.CutPrefix(dependency.Version, "v")
+		if dependency.Path == modulePath && tagged && version != "" {
+			return version
+		}
+		break
+	}
+	return development
+}
 
 type transport struct {
 	wire           *http.Transport

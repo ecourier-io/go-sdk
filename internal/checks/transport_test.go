@@ -48,7 +48,8 @@ func TestUserAgent(t *testing.T) {
 	if family == "" {
 		family = "Unknown"
 	}
-	want := fmt.Sprintf("ecourier-go-sdk/%s (Go %s; %s) go-http-client", expectedVersion(t),
+	// This module replaces the SDK with the local checkout, even at a release tag.
+	want := fmt.Sprintf("ecourier-go-sdk/0.0.0 (Go %s; %s) go-http-client",
 		strings.TrimPrefix(runtime.Version(), "go"), family)
 	if header != want {
 		t.Fatalf("got %q, want %q", header, want)

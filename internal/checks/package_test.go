@@ -130,13 +130,27 @@ func consumerGo(t *testing.T, dir, proxy, cache string, extra []string, args ...
 
 func TestInstalledModule(t *testing.T) {
 	root := sourceRoot(t)
-	version := "v" + expectedVersion(t)
+	version := packageVersion(t)
 	proxy := moduleProxy(t, root, version)
 	dir := t.TempDir()
 	cache := t.TempDir()
 	consumerGo(t, dir, proxy, cache, nil, "mod", "init", "example.test/caller")
 	consumerGo(t, dir, proxy, cache, nil, "get", modulePath+"@"+version)
 	put(filepath.Join(dir, "main.go"), []byte(localExample))
+	checkConsumerAgent(t, dir, proxy, cache, version[1:])
+
+	// A local replacement still lists the requested version in the build information.
+	consumerGo(t, dir, proxy, cache, nil, "mod", "edit", "-replace="+modulePath+"="+root)
+	checkConsumerAgent(t, dir, proxy, cache, "0.0.0")
+
+	// A replacement pinned to another version of this SDK supplies its own version.
+	consumerGo(t, dir, proxy, cache, nil, "mod", "edit", "-require="+modulePath+"@v0.0.0",
+		"-replace="+modulePath+"="+modulePath+"@"+version)
+	checkConsumerAgent(t, dir, proxy, cache, version[1:])
+}
+
+func checkConsumerAgent(t *testing.T, dir, proxy, cache, want string) {
+	t.Helper()
 	agent := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		agent <- r.UserAgent()
@@ -146,8 +160,8 @@ func TestInstalledModule(t *testing.T) {
 	consumerGo(t, dir, proxy, cache, []string{"LOCAL_ENDPOINT=" + server.URL}, "run", ".")
 	select {
 	case actual := <-agent:
-		if !strings.HasPrefix(actual, "ecourier-go-sdk/"+version[1:]+" ") {
-			t.Fatal(actual)
+		if !strings.HasPrefix(actual, "ecourier-go-sdk/"+want+" ") {
+			t.Fatalf("got %q, want SDK version %q", actual, want)
 		}
 	default:
 		t.Fatal("package made no request")
@@ -169,7 +183,7 @@ func TestReadmeExamples(t *testing.T) {
 	root := sourceRoot(t)
 	dir := t.TempDir()
 	cache := t.TempDir()
-	version := "v" + expectedVersion(t)
+	version := packageVersion(t)
 	proxy := moduleProxy(t, root, version)
 	consumerGo(t, dir, proxy, cache, nil, "mod", "init", "example.test/integration")
 	consumerGo(t, dir, proxy, cache, nil, "get", modulePath+"@"+version)
